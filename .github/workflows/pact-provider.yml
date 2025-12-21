@@ -1,4 +1,28 @@
-name: pact-provider.yml
+name: Pact Provider Verification
+
 on:
+  push:
+  repository_dispatch:
+    types: [pact_changed]
 
 jobs:
+  verify-pact:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Verify Pact
+        run: |
+          mvn test -Dtest=ProviderPactTest \
+          -Dpact.verifier.publishResults=true \
+          -Dpact.filter.pacturl=${{ github.event.client_payload.pact_url }}
+        env:
+          PACT_BROKER_TOKEN: ${{ secrets.PACT_BROKER_TOKEN }}
+          GITHUB_SHA: ${{ github.sha }}

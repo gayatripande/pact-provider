@@ -4,7 +4,8 @@ import au.com.dius.pact.provider.junit5.HttpTestTarget;
 import au.com.dius.pact.provider.junit5.PactVerificationContext;
 import au.com.dius.pact.provider.junitsupport.Provider;
 import au.com.dius.pact.provider.junitsupport.State;
-import au.com.dius.pact.provider.junitsupport.loader.PactFolder;
+import au.com.dius.pact.provider.junitsupport.loader.PactBroker;
+import au.com.dius.pact.provider.junitsupport.loader.PactBrokerAuth;
 import au.com.dius.pact.provider.spring.junit5.PactVerificationSpringProvider;
 import com.example.pactprovider.entity.Product;
 import com.example.pactprovider.service.ProductService;
@@ -18,16 +19,28 @@ import org.springframework.test.context.TestPropertySource;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.DEFINED_PORT)
 @TestPropertySource(properties = "server.port=8080")
-@Provider("product-provider")
-@PactFolder("src/main/resources/pacts")
+@Provider("product-provider") // Must match exactly the provider name in the published Pact
+@PactBroker(
+        url = "https://research-d52824d7.pactflow.io",
+        authentication = @PactBrokerAuth(token = "${PACT_BROKER_TOKEN}")
+)
 public class ProviderPactTest {
 
-    @Mock
+    @Mock // Use @MockBean to replace the actual service in the Spring Context
     private ProductService productService;
 
     @BeforeEach
-    void before(PactVerificationContext context) {
+    void setup(PactVerificationContext context) {
         context.setTarget(new HttpTestTarget("localhost", 8080));
+
+        // Use the pactUrl from the webhook if it exists, otherwise it falls back to Broker defaults
+        String pactUrl = System.getProperty("pact.filter.pacturl");
+        if (pactUrl != null) {
+            System.out.println("Verifying specific pact from URL: " + pactUrl);
+        }
+
+        System.setProperty("pact.verifier.publishResults", "true");
+        System.setProperty("pact.provider.version", System.getenv("GITHUB_SHA") != null ? System.getenv("GITHUB_SHA") : "local");
     }
 
     @TestTemplate
@@ -38,6 +51,8 @@ public class ProviderPactTest {
 
     @State("a product with ID 1 exists")
     public void setupProductWithId1() {
-        Mockito.when(productService.getProductById(1L)).thenReturn(new Product(1L, "Product 1", 10.99));
+        // This is where you prepare your mock data
+        Mockito.when(productService.getProductById(1L))
+                .thenReturn(new Product(1L, "Product 1", 10.99));
     }
 }
